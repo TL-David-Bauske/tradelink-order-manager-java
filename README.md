@@ -51,6 +51,7 @@ deployment infrastructure are outside the exercise.
 | POST | `/orders` | Create an order, return 201 with a Location header |
 | GET | `/orders` | List orders |
 | GET | `/orders/:id` | Read an order |
+| POST | `/orders/:id/allocate` | Assign an order to one warehouse and reserve its stock |
 
 ```sh
 curl -i http://localhost:3000/orders \

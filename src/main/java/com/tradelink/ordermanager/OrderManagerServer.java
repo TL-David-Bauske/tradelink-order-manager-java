@@ -1,5 +1,6 @@
 package com.tradelink.ordermanager;
 
+import com.tradelink.ordermanager.allocation.AllocationService;
 import com.tradelink.ordermanager.http.ApiHandler;
 import com.tradelink.ordermanager.repositories.CatalogRepository;
 import com.tradelink.ordermanager.repositories.OrderRepository;
@@ -25,9 +26,10 @@ public final class OrderManagerServer implements AutoCloseable {
     public static OrderManagerServer start(Database database, int port) throws IOException {
         var orders = new OrderRepository(database);
         var catalog = new CatalogRepository(database);
+        var allocation = new AllocationService(database, orders, catalog);
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
         ExecutorService executor = Executors.newFixedThreadPool(8);
-        server.createContext("/", new ApiHandler(orders, catalog));
+        server.createContext("/", new ApiHandler(orders, catalog, allocation));
         server.setExecutor(executor);
         server.start();
         return new OrderManagerServer(database, server, executor);

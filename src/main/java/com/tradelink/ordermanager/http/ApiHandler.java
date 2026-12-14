@@ -3,9 +3,9 @@ package com.tradelink.ordermanager.http;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tradelink.ordermanager.Models.Order;
 import com.tradelink.ordermanager.Models.OrderItem;
+import com.tradelink.ordermanager.allocation.AllocationService;
 import com.tradelink.ordermanager.repositories.CatalogRepository;
 import com.tradelink.ordermanager.repositories.OrderRepository;
 import com.sun.net.httpserver.HttpExchange;
@@ -25,10 +25,12 @@ public final class ApiHandler implements HttpHandler {
 
     private final OrderRepository orders;
     private final CatalogRepository catalog;
+    private final AllocationService allocation;
 
-    public ApiHandler(OrderRepository orders, CatalogRepository catalog) {
+    public ApiHandler(OrderRepository orders, CatalogRepository catalog, AllocationService allocation) {
         this.orders = orders;
         this.catalog = catalog;
+        this.allocation = allocation;
     }
 
     @Override
@@ -54,6 +56,7 @@ public final class ApiHandler implements HttpHandler {
     private Response route(HttpExchange exchange) throws SQLException, IOException {
         String method = exchange.getRequestMethod();
         String path = exchange.getRequestURI().getPath();
+        if (path.length() > 1 && path.endsWith("/")) path = path.substring(0, path.length() - 1);
         String[] parts = path.split("/");
         if (method.equals("GET") && path.equals("/products")) return Response.ok(catalog.products());
         if (method.equals("GET") && path.equals("/warehouses")) return Response.ok(catalog.warehouses());
@@ -72,6 +75,12 @@ public final class ApiHandler implements HttpHandler {
         }
         if (parts.length == 3 && parts[1].equals("orders") && method.equals("GET")) {
             return Response.ok(orders.find(parts[2]).orElseThrow(() -> new ApiError(404, "Order not found")));
+        }
+        if (parts.length == 4 && parts[1].equals("orders") && parts[3].equals("allocate")
+                && method.equals("POST")) {
+            if (orders.find(parts[2]).isEmpty()) throw new ApiError(404, "Order not found");
+            AllocationService.AllocationResponse result = allocation.allocate(parts[2]);
+            return new Response(result.statusCode(), result.body(), null);
         }
         throw new ApiError(404, "Route not found");
     }
@@ -98,8 +107,9 @@ public final class ApiHandler implements HttpHandler {
             JsonNode quantityValue = line != null && line.isObject() ? line.get("quantity") : null;
             if (skuValue == null || !skuValue.isTextual()
                     || !skuValue.asText().matches("[A-Z0-9-]{1,40}")
-                    || quantityValue == null || !quantityValue.isIntegralNumber()
+                    || quantityValue == null || !quantityValue.isNumber()
                     || !quantityValue.canConvertToInt()
+                    || quantityValue.doubleValue() != quantityValue.intValue()
                     || quantityValue.intValue() < 1 || quantityValue.intValue() > 10_000) {
                 throw new ApiError(400,
                         "Each item needs a valid sku and an integer quantity between 1 and 10000");
